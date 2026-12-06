@@ -15,7 +15,7 @@ The installation commands run from the repository root; all other commands run f
 
 ```bash
 pip install torch==2.7.0 torchvision==0.22.0 --index-url https://download.pytorch.org/whl/cu128
-pip install -U openmim
+pip install -U openmim wheel
 MMCV_WITH_OPS=1 pip install mmcv==2.1.0 --no-binary mmcv --no-build-isolation
 pip install -r requirements.txt
 ```
