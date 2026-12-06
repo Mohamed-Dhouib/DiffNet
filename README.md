@@ -7,7 +7,7 @@
 
 This repository includes the official code for training, evaluation, and inference for the DiffNet model.
 
-To reproduce the paper results, see [REPRODUCIBILITY.md](REPRODUCIBILITY.md).
+**To use DiffNet in your own setting or to fine-tune it, we recommend using the general-purpose checkpoint [`1536_mix.safetensors`](https://drive.google.com/file/d/1I2YsOh8gJNp10ZM0vZx0jrIoYJKQeOPg/view?usp=sharing)**, trained at a higher resolution (1536×1536) on a better mix of real and synthetic data (see [Pretrained weights](#pretrained-weights)). The other checkpoints are provided for reproducibility; to reproduce the paper results, see [REPRODUCIBILITY.md](REPRODUCIBILITY.md).
 
 The installation commands run from the repository root; all other commands run from the `training/` folder. Replace the example data paths with your own.
 
@@ -23,8 +23,14 @@ pip install -r requirements.txt
 ## Pretrained weights
 
 Download the weights from [Google Drive](https://drive.google.com/drive/folders/1KO2KZLiRXiwOKffABESwcx9PrTTMLFVA?usp=sharing).
-Save the files in a `weights/` folder at the repository root. There is one checkpoint per evaluation protocol of
-the paper:
+Save the files in a `weights/` folder at the repository root.
+
+**General use and fine-tuning:** [`1536_mix.safetensors`](https://drive.google.com/file/d/1I2YsOh8gJNp10ZM0vZx0jrIoYJKQeOPg/view?usp=sharing) (1536×1536 input). It was trained on a mix of real and
+synthetic data and does not appear in the paper; it was prepared for general use and as a starting point for
+fine-tuning.
+
+**Reproducibility:** the two other checkpoints reproduce the paper, one per evaluation protocol (see
+[REPRODUCIBILITY.md](REPRODUCIBILITY.md)):
 
 | File | Training | Input |
 |---|---|---|
@@ -65,7 +71,7 @@ DATASET_NAME_OR_PATH='["/data/train/images", "/data/train/masks"]' \
 ```
 
 This command uses the ImageNet weights downloaded above. Set `PRETRAINED_PATH` to a DiffNet checkpoint to start
-from those weights instead. Checkpoints are saved in `../result/diffnet/custom_seed2025/checkpoints/`.
+from those weights instead (to fine-tune, `PRETRAINED_PATH=../weights/1536_mix.safetensors`). Checkpoints are saved in `../result/diffnet/custom_seed2025/checkpoints/`.
 To resume, add `--resume_from_checkpoint_path ../result/diffnet/custom_seed2025/checkpoints/last.ckpt`.
 
 ## Configuration
@@ -112,7 +118,8 @@ python infer.py --weights ../weights/diffnet_docprotocol.safetensors \
   --input /data/images/document.jpg --output-dir ../predictions
 ```
 
-`--input-size` defaults to 512. Use `--input-size 768` with `diffnet_tdoc.safetensors`.
+`--input-size` defaults to 512. Use `--input-size 1536` with `1536_mix.safetensors` and `--input-size 768` with
+`diffnet_tdoc.safetensors`.
 `--threshold` defaults to 0.5.
 Each image produces `<name>_prob.png` and `<name>_mask.png`. The command also prints an image-level tampering
 probability.
