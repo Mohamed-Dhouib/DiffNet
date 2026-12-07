@@ -7,7 +7,9 @@
 
 This repository includes the official code for training, evaluation, and inference for the DiffNet model.
 
-**To use DiffNet in your own setting or to fine-tune it, we recommend using the general-purpose checkpoint [`1536_mix.safetensors`](https://drive.google.com/file/d/1I2YsOh8gJNp10ZM0vZx0jrIoYJKQeOPg/view?usp=sharing)**, trained at a higher resolution (1536×1536) on a better mix of real and synthetic data (see [Pretrained weights](#pretrained-weights)). The other checkpoints are provided for reproducibility; to reproduce the paper results, see [REPRODUCIBILITY.md](REPRODUCIBILITY.md).
+**To use DiffNet in your own setting or to fine-tune it, we recommend using the general-purpose checkpoint [`1536_mix.safetensors`](https://drive.google.com/file/d/1I2YsOh8gJNp10ZM0vZx0jrIoYJKQeOPg/view?usp=sharing)**, trained at a higher resolution (1536×1536) on a better mix of real and synthetic data. The other checkpoints are provided for reproducibility.
+
+To reproduce the paper results, see [REPRODUCIBILITY.md](REPRODUCIBILITY.md).
 
 The installation commands run from the repository root; all other commands run from the `training/` folder. Replace the example data paths with your own.
 
