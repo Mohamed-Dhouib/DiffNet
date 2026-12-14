@@ -335,6 +335,15 @@ def random_shrink_rescale(image,mask):
         return image,mask
 
 
+LEGACY_PRE_BN_SCALE = 0.1  # weights saved before the skip scale was stored were all trained with 0.1
+
+
+def fill_legacy_pre_bn_scale(state_dict):
+    """Adds the skip scale to weights saved before it was stored (in place), next to each filter block's post_bn_bias."""
+    for key in [k for k in state_dict if k.endswith(".post_bn_bias")]:
+        state_dict.setdefault(key[:-len("post_bn_bias")] + "pre_bn_scale", torch.tensor(LEGACY_PRE_BN_SCALE))
+
+
 def load_weights(net, path):
     """Strict load of DiffNet weights from a training checkpoint (*.pth / Lightning *.ckpt) or an exported
     *.safetensors / *.pth state_dict. Key prefixes added by Lightning, DDP and torch.compile are stripped."""
@@ -354,6 +363,7 @@ def load_weights(net, path):
                 break
         normalized[key] = value
     expected = net.state_dict()
+    fill_legacy_pre_bn_scale(normalized)
     missing = [key for key in expected if key not in normalized]
     if missing:
         raise RuntimeError(f"Missing checkpoint keys: {missing}")
@@ -376,6 +386,7 @@ class Encoder(nn.Module):
         data_aug_config = None,
         load_imagenet_weights: bool = True,
         regularisation: bool = True,
+        pre_bn_scale: float = None,
     ):
         super().__init__()
 
@@ -400,6 +411,10 @@ class Encoder(nn.Module):
         self.model = build_diffnet(num_classes=2,
                                    load_imagenet_weights=load_imagenet_weights and not pretrained_model_name_or_path,
                                    regularisation=regularisation)
+        if pre_bn_scale is not None:  # a loaded checkpoint replaces it with its own value
+            for name, buf in self.model.named_buffers():
+                if name.endswith("pre_bn_scale"):
+                    buf.fill_(pre_bn_scale)
 
         if pretrained_model_name_or_path:
             print("Loading weights from", pretrained_model_name_or_path)
@@ -471,7 +486,7 @@ class DocMDetector(nn.Module):
     """Top-level module; its `encoder` holds the network (checkpoint keys start with `model.encoder.`)."""
 
     def __init__(self, input_size, pretrained_model_name_or_path=None, data_aug_config=None,
-                 load_imagenet_weights=True, regularisation=True):
+                 load_imagenet_weights=True, regularisation=True, pre_bn_scale=None):
         super().__init__()
         self.encoder = Encoder(
             input_size=input_size,
@@ -479,6 +494,7 @@ class DocMDetector(nn.Module):
             data_aug_config = data_aug_config,
             load_imagenet_weights=load_imagenet_weights,
             regularisation=regularisation,
+            pre_bn_scale=pre_bn_scale,
         )
 
         self.encoder = nn.SyncBatchNorm.convert_sync_batchnorm(self.encoder)

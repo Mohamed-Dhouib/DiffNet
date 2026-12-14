@@ -22,7 +22,8 @@ KERNEL_SIZE = 7
 NUM_FILTERS = 2          # M zero-sum responses per channel: [center-anchored, free]
 NUM_SCALES = 4
 DEEP_BLOCKS = 6
-PRE_BN_SCALE = 0.1       # identity skip: the input feature, scaled, is added to the discrepancy response
+PRE_BN_SCALE = 0.0       # default scale of the identity skip (input feature added to the discrepancy response);
+                         # the scale is a buffer, so every checkpoint carries the value it was trained with
 
 
 class BasicConv2d(nn.Module):
@@ -78,6 +79,7 @@ class BasisFusionLayer(nn.Module):
         self.fix_bn_conv2_with_bias = nn.Conv2d(in_channels, in_channels, kernel_size=1, bias=True)
         self.fix_bn_conv3_with_bias = nn.Conv2d(in_channels, in_channels, kernel_size=1, bias=True)
         self.post_bn_bias = nn.Parameter(torch.zeros(1, in_channels, 1, 1))
+        self.register_buffer('pre_bn_scale', torch.tensor(PRE_BN_SCALE))
         nn.init.dirac_(self.fix_bn_conv1_with_bias.weight)
         nn.init.dirac_(self.fix_bn_conv2_with_bias.weight)
         nn.init.dirac_(self.fix_bn_conv3_with_bias.weight)
@@ -282,7 +284,7 @@ class BasisFusionLayer(nn.Module):
             else:
                 x = self._forward_fast(x)
         
-        x = x + self.pre_bn_bias + PRE_BN_SCALE * x0
+        x = x + self.pre_bn_bias + (self.pre_bn_scale * x0.float()).to(x0.dtype)
         x = self.act(x)
         x = self.fix_bn_conv1_with_bias(x)
         x = self.act(x)

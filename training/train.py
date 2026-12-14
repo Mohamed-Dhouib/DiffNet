@@ -9,6 +9,7 @@ os.environ["PL_FAULT_TOLERANT_TRAINING"] = "0"   # no autosave blobs on crash/ti
 os.environ["LIGHTNING_FAULT_TOLERANT"] = "0"     # Fabric variant; harmless if unused
 
 import argparse
+import gc
 from os.path import basename
 from pathlib import Path
 import pytorch_lightning as pl
@@ -19,6 +20,8 @@ from pytorch_lightning.utilities import rank_zero_only
 from sconf import Config
 from util import DocMDetectorDataset
 from lightning_module import DocMDetectorDataPLModule, DocMDetectorPLModule
+from offset_training import train_offset
+from model import fill_legacy_pre_bn_scale
 from pytorch_lightning.callbacks import TQDMProgressBar
 import shutil
 import datetime
@@ -90,6 +93,18 @@ class CheckpointAtTrainEnd(pl.Callback):
         self.filename = filename
 
     @rank_zero_only
+    def on_fit_start(self, trainer: pl.Trainer, pl_module):
+        # Resumed from another run folder: its epoch<N>.pth join this run's folder, where the final merge reads them.
+        src, dst = os.path.dirname(trainer.ckpt_path or ""), trainer.checkpoint_callback.dirpath
+        if trainer.ckpt_path and os.path.abspath(src) != os.path.abspath(dst):
+            os.makedirs(dst, exist_ok=True)
+            for e in epoch_checkpoints(trainer.max_epochs):
+                s, d = os.path.join(src, f"epoch{e}.pth"), os.path.join(dst, f"epoch{e}.pth")
+                if os.path.exists(s):  # the resumed run's snapshot replaces any file there, atomically
+                    shutil.copyfile(s, d + ".tmp")
+                    os.replace(d + ".tmp", d)
+
+    @rank_zero_only
     def on_train_epoch_end(self, trainer: pl.Trainer, pl_module):
         ckpt_dir = trainer.checkpoint_callback.dirpath
         os.makedirs(ckpt_dir, exist_ok=True)
@@ -143,6 +158,30 @@ class CheckpointEveryNSteps(pl.Callback):
             torch.save(checkpoint, ckpt_path)
 
 
+
+
+def merge_epochs(config, ckpt_dir):
+    """merged.pth: uniform average of the epoch<N>.pth checkpoints (float tensors; integer tensors from the last one)."""
+    sds = [torch.load(os.path.join(ckpt_dir, f"epoch{e}.pth"), map_location="cpu", weights_only=False)
+           for e in epoch_checkpoints(config.max_epochs)]
+    for sd in sds:
+        fill_legacy_pre_bn_scale(sd)
+    merged = {k: torch.stack([sd[k].double() for sd in sds]).mean(0).to(v.dtype) if v.is_floating_point() else v.clone()
+              for k, v in sds[-1].items()}
+    path = os.path.join(ckpt_dir, "merged.pth")
+    torch.save(merged, path)
+    return path
+
+
+def offset_training_stage(config, path):
+    """Continues training on the merged model, offset only (offset_training.py); merged.pth gets the trained offset."""
+    data = config.dataset_name_or_path
+    pairs = [data] if isinstance(data[0], str) else data
+    merged = torch.load(path, map_location="cpu", weights_only=False)
+    k = next(k for k in merged if k.endswith("offset_head.beta"))
+    merged[k] = train_offset(path, pairs, config.input_size, config.train_batch_size, config.num_workers).to(merged[k].dtype)
+    torch.save(merged, path)
+    print(f"saved {path}")
 
 
 @rank_zero_only
@@ -211,6 +250,7 @@ def train(config):
 
 
     trainer.fit(model_module, data_module, ckpt_path=config.get("resume_from_checkpoint_path",None) )
+    return trainer.checkpoint_callback.dirpath, trainer.is_global_zero
 
 
 if __name__ == "__main__":
@@ -263,4 +303,11 @@ if __name__ == "__main__":
     save_config_file(config, Path(config.result_path) / config.exp_name / config.exp_version)
     print(config)
     pl.seed_everything(config.seed, workers=True)
-    train(config)
+    ckpt_dir, is_zero = train(config)  # returning frees the trainer, model, optimizer states, data and callbacks
+
+    if config.get("offset_training", False):  # Doc Protocol: merge epochs, then the offset-training stage
+        torch._dynamo.reset(); gc.collect(); torch.cuda.empty_cache()
+        if torch.distributed.is_initialized():
+            torch.distributed.destroy_process_group()
+        if is_zero:
+            offset_training_stage(config, merge_epochs(config, ckpt_dir))

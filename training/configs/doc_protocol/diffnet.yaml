@@ -23,3 +23,5 @@ data_aug_config:
   compression:
     max_num: 1
     quality_range: [75, 100]
+pre_bn_scale: 0.0        # identity skip in the zero-sum filter blocks; used only when training starts from the ImageNet weights
+offset_training: true    # after training: merge epochs 20/25/30, then train the threshold offset only (offset_training.py)

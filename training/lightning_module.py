@@ -8,7 +8,7 @@ import torch.nn.functional as F
 from torch.optim.lr_scheduler import LambdaLR
 from torch.utils.data import DataLoader
 
-from model import DocMDetector
+from model import DocMDetector, fill_legacy_pre_bn_scale
 from threshold import macro_soft_f1_loss, soft_f1_schedule
 
 WEIGHT_DECAY = 0.01
@@ -98,6 +98,7 @@ class DocMDetectorPLModule(pl.LightningModule):
             data_aug_config=self.config.data_aug_config,
             load_imagenet_weights=not resume,
             regularisation=self.config.get("regularisation", True),
+            pre_bn_scale=self.config.get("pre_bn_scale", None),
         )
         if not self.learned_threshold:
             nn.init.zeros_(self.model.encoder.model.offset_head.beta)  # offset 0: the cut is the plain 0.5
@@ -151,6 +152,9 @@ class DocMDetectorPLModule(pl.LightningModule):
                 self.log("lr", cur_lr, prog_bar=True, on_step=True)
 
         return final_loss
+
+    def on_load_checkpoint(self, checkpoint):
+        fill_legacy_pre_bn_scale(checkpoint["state_dict"])
 
     def configure_optimizers(self):
         assert self.config.get("max_epochs", -1)>0

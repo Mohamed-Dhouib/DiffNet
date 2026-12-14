@@ -74,6 +74,23 @@ def load_and_check_image_and_mask(
     return image, mask
 
 
+def image_mask_pairs(dirpath, maskdirpath, desc=None):
+    """[image, mask] paths of one folder pair, in os.listdir order. A mask has its image's name, or that name with .jpg
+    replaced by .png when the first image has no mask of the same name."""
+    pairs = []
+    need_to_change_mask_extension = None
+    for filename in tqdm(os.listdir(dirpath), desc=desc):
+        if filename.lower().endswith((".png", ".jpg", ".jpeg", ".bmp", ".tiff", ".webp")):
+            filepath = os.path.join(dirpath, filename)
+            maskpath = os.path.join(maskdirpath, filename)
+            if need_to_change_mask_extension is None:
+                need_to_change_mask_extension = not os.path.exists(maskpath)
+            if need_to_change_mask_extension:
+                maskpath = os.path.join(maskdirpath, filename.replace(".jpg", ".png"))
+            pairs.append([filepath, maskpath])
+    return pairs
+
+
 class DocMDetectorDataset(Dataset):
     """Dataset for document manipulation detection training."""
 
@@ -114,19 +131,10 @@ class DocMDetectorDataset(Dataset):
                 dirpath=dirpath.replace("train","test")
                 maskdirpath=maskdirpath.replace("train","test")
 
-            need_to_change_mask_extension=None
             print(split)
-            for filename in tqdm(os.listdir(dirpath), desc=f"[{split}] scanning {os.path.basename(dirpath)}"):
-                if filename.lower().endswith((".png", ".jpg", ".jpeg", ".bmp", ".tiff", ".webp")):
-                    filepath = os.path.join(dirpath, filename)
-                    maskpath = os.path.join(maskdirpath, filename)
-                    if need_to_change_mask_extension is None:
-                        need_to_change_mask_extension = not os.path.exists(maskpath)
-                    if need_to_change_mask_extension:
-                        maskpath = os.path.join(maskdirpath, filename.replace(".jpg", ".png"))
-           
-                    self.paths.append([filepath, maskpath])
-                    self.dataset_length += 1
+            pairs = image_mask_pairs(dirpath, maskdirpath, desc=f"[{split}] scanning {os.path.basename(dirpath)}")
+            self.paths.extend(pairs)
+            self.dataset_length += len(pairs)
             print(f"for split {split} got {self.dataset_length} images")
             
                     

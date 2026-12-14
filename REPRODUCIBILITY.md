@@ -60,11 +60,16 @@ DOC_DATA=/data/doc_protocol OUTPUT_DIR=./result NUM_WORKERS=22 bash scripts/trai
 
 The script uses `training/configs/doc_protocol/diffnet.yaml`: 512×512 inputs, batch size 32, and 30 epochs.
 The launcher seed is 2027. Checkpoints are saved in
-`result/diffnet/diffnet_doc_protocol_seed2027/checkpoints/`. After training, the script averages `epoch20.pth`,
-`epoch25.pth` and `epoch30.pth` and exports the result as `diffnet_docprotocol.safetensors`, the only file kept.
-The merge also calibrates the learned threshold offset (`--no-calibration` in `training/merge_checkpoints.py` skips it).
-These are the evaluated weights (the released `diffnet_docprotocol.safetensors`). To resume an
-interrupted training, set `RESUME` to the run's `last.ckpt`.
+`result/diffnet/diffnet_doc_protocol_seed2027/checkpoints/`. Training ends by averaging epochs 20, 25 and 30, then
+continues on the averaged model with only the threshold offset trained. The result, `diffnet_docprotocol.safetensors`,
+is the only file kept and is the evaluated model. To resume an interrupted training, set `RESUME` to the run's `last.ckpt`
+(keep the run's `checkpoints/` folder: the final averaging reads its epoch files).
+
+Checkpoints of the paper configuration, one per seed, are in the [`doc_protocol_no_skip`](https://drive.google.com/drive/folders/19jTEB-Mzkc8R3jd8ZLseaeQYMhgEr9kg?usp=sharing) Drive
+folder (`diffnet_docprotocol_noskip_seed{2025,2026,2027}.safetensors`).
+We also provide `diffnet_docprotocol.safetensors`, trained with an identity skip in the zero-sum filter blocks
+(`pre_bn_scale: 0.1`), as it gives our best checkpoint; the paper configuration gives better results on average over
+seeds. Each checkpoint stores this value and restores it when loaded.
 
 ### Evaluation
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Train DiffNet under the Doc Protocol on one GPU, then merge epochs 20, 25 and 30 into
+# Train DiffNet under the Doc Protocol on one GPU; training ends with the merged weights (offset trained), exported to
 # checkpoints/diffnet_docprotocol.safetensors (the only file kept).
 #   DOC_DATA=<doc_protocol data root> [OUTPUT_DIR=./result] [SEED=2027] [GPU=0] [NUM_WORKERS=N] [RESUME=<last.ckpt>] \
 #     bash scripts/train_doc_protocol.sh
@@ -16,7 +16,5 @@ python train.py --config configs/doc_protocol/diffnet.yaml --exp_version diffnet
   --result_path "${OUTPUT_DIR}" ${NUM_WORKERS:+--num_workers "${NUM_WORKERS}"} \
   ${RESUME:+--resume_from_checkpoint_path "${RESUME}"}
 CKPTS="${OUTPUT_DIR}/diffnet/diffnet_doc_protocol_seed${SEED}/checkpoints"
-python merge_checkpoints.py --checkpoints "${CKPTS}/epoch20.pth" "${CKPTS}/epoch25.pth" "${CKPTS}/epoch30.pth" \
-  --output "${CKPTS}/merged.pth"
 python export_weights.py --checkpoint "${CKPTS}/merged.pth" --output "${CKPTS}/diffnet_docprotocol.safetensors"
 find "${CKPTS}" -maxdepth 1 -type f ! -name diffnet_docprotocol.safetensors -delete
